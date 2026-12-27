@@ -1,5 +1,6 @@
 package com.example.authenticatorapp;
 
+import android.app.AlertDialog;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 import android.os.Handler;
@@ -101,6 +102,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void deleteAccount() {
+        new AlertDialog.Builder(this)
+            .setTitle("Delete saved account?")
+            .setMessage("This will remove the saved TOTP account and its encrypted secret. This action cannot be undone.")
+            .setPositiveButton("Delete", (dialog, which) -> performDeleteAccount())
+            .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
+            .setCancelable(true)
+            .show();
+    }
+
+    private void performDeleteAccount() {
         activeSecret = null;
         accountInput.setText("");
         secretInput.setText("");
