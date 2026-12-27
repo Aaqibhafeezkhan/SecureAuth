@@ -1,0 +1,71 @@
+name: Bug report
+description: Report a reproducible defect in SecureAuth.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. **Never include a real TOTP secret, QR code, release keystore, signing password, or other credential.** Use a synthetic test secret only when a reproduction genuinely needs one.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the observed behavior.
+      placeholder: A short description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the minimum steps needed to reproduce the issue.
+      placeholder: |
+        1. Open the app.
+        2. ...
+        3. Observe the result.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+      placeholder: Explain what you expected and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - TOTP generation
+        - Base32 credential validation
+        - Encrypted local storage
+        - Android Keystore lifecycle
+        - Credential deletion
+        - Activity lifecycle or UI
+        - Build or tests
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device and Android version
+      description: Include device model and Android version, but no personal device identifiers.
+      placeholder: e.g. Emulator, Android 14
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or additional context
+      description: Remove secrets, tokens, account labels, device identifiers, and private data before posting.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I have checked that this report contains no real TOTP secret, signing credential, or other private information.
+          required: true
