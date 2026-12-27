@@ -1,0 +1,40 @@
+name: Feature request
+description: Suggest a focused improvement to SecureAuth.
+title: "enhancement: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search the roadmap and existing issues first. Requests should preserve SecureAuth's offline-only architecture unless a deliberate product decision changes that boundary.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What user problem or limitation would this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the smallest useful behavior and how it should work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: Mention alternatives considered, compatibility impact, or security implications.
+  - type: textarea
+    id: tests
+    attributes:
+      label: Expected regression coverage
+      description: What should be tested, including device-side behavior where relevant?
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Project boundary
+      options:
+        - label: I have considered the impact on the offline-only model and local credential protection.
+          required: true

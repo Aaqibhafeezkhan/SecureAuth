@@ -93,7 +93,7 @@ SecureAuth deliberately does **not** use GitHub Actions for routine builds. This
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for build, test, commit, and DCO requirements. Sign off every commit.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, tests, commit requirements, and the Developer Certificate of Origin (DCO). Read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating. For vulnerability reports, follow [SECURITY.md](SECURITY.md).
 
 ## License
 
