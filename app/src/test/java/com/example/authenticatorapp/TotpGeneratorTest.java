@@ -3,6 +3,7 @@ package com.example.authenticatorapp;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.junit.Test;
 
@@ -54,7 +55,106 @@ public class TotpGeneratorTest {
         assertEquals(canonical, TotpGenerator.generate("jbswy3dpehpk3pxp", 59_000L));
         assertEquals(canonical, TotpGenerator.generate("JBSW Y3DP EHPK 3PXP", 59_000L));
         assertEquals(canonical, TotpGenerator.generate("JBSW-Y3DP-EHPK-3PXP", 59_000L));
-        assertEquals(canonical, TotpGenerator.generate("JBSWY3DPEHPK3PXP====", 59_000L));
+        String padded = TotpGenerator.generate("GAYTEMZUGU3DOOBZGA======", 59_000L);
+        assertEquals(padded, TotpGenerator.generate("gayt emzu gu3d oobz ga=== ===", 59_000L));
+        assertEquals(padded, TotpGenerator.generate("GAYT-EMZU-GU3D-OOBZ-GA======", 59_000L));
+    }
+
+    @Test
+    public void acceptsValidPaddedAndUnpaddedSecretsFromEveryPaddingGroup() throws Exception {
+        String[][] pairs = {
+                {"MY======", "MY"},
+                {"MZXQ====", "MZXQ"},
+                {"MZXW6===", "MZXW6"},
+                {"MZXW6YQ=", "MZXW6YQ"},
+                {"MZXW6YTB", "MZXW6YTB"},
+                {"GAYTEMZUGU3DOOBZGA======", "GAYTEMZUGU3DOOBZGA"},
+                {"GAYTEMZUGU3DOOBZGAYQ====", "GAYTEMZUGU3DOOBZGAYQ"},
+                {"GAYTEMZUGU3DOOBZGAYTE===", "GAYTEMZUGU3DOOBZGAYTE"},
+                {"GAYTEMZUGU3DOOBZGAYTEMY=", "GAYTEMZUGU3DOOBZGAYTEMY"}
+        };
+        for (String[] pair : pairs) {
+            assertEquals(pair[0] + " matches its unpadded form",
+                    TotpGenerator.generate(pair[1], 59_000L),
+                    TotpGenerator.generate(pair[0], 59_000L));
+        }
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGA======"));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGA"));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYQ===="));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYQ"));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTE==="));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTE"));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTEMY="));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTEMY"));
+    }
+
+    @Test
+    public void rejectsEmbeddedPaddingAndInvalidPaddingCounts() throws Exception {
+        String[] invalid = {
+                "MZXW6===A",
+                "MZX=W6===",
+                "MZXW6= ==A",
+                "MZXW6=",
+                "MZXW6====",
+                "MZXW6======",
+                "GAYTEMZUGU3DOOBZGA=====",
+                "GAYTEMZUGU3DOOBZGA=======",
+                "JBSWY3DPEHPK3PXP====",
+                "========",
+                "====",
+                "="
+        };
+        for (String secret : invalid) {
+            assertFalse(secret, TotpGenerator.isValidSecret(secret));
+            assertGenerateRejected(secret);
+        }
+    }
+
+    @Test
+    public void rejectsIllegalBase32EncodedLengths() {
+        // Unpadded lengths with a remainder of 1, 3, or 6 cannot encode bytes.
+        String[] invalid = {
+                "GEZDGNBVGY3TQOJQG",
+                "GEZDGNBVGY3TQOJQGEZ",
+                "GEZDGNBVGY3TQOJQGEZDGZ",
+                "GAYTEMZUGU3DOOBZG",
+                "GAYTEMZUGU3DOOBZGAY"
+        };
+        for (String secret : invalid) {
+            int remainder = secret.length() % 8;
+            assertTrue("fixture must have an illegal length: " + secret,
+                    remainder == 1 || remainder == 3 || remainder == 6);
+            assertFalse(secret, TotpGenerator.isValidSecret(secret));
+        }
+        // Padded forms of the 11, 13, and 14 byte secrets stay valid.
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGA======"));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTE==="));
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTEMY="));
+    }
+
+    @Test
+    public void rejectsNonZeroBase32TrailingBits() {
+        // MZXW6 ends a 3-byte value with one leftover bit; 7 sets it to 1.
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGA"));
+        assertFalse(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGB"));
+        // A 12-byte value ends with four leftover bits; Q has them all zero.
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYQ"));
+        assertFalse(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYR"));
+        // A 13-byte value ends with one leftover bit; E (00100) has it zero,
+        // F (00101) sets it.
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTE"));
+        assertFalse(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTF"));
+        // A 14-byte value ends with three leftover bits; Y (11000) has them zero,
+        // Z (11001) sets the lowest one.
+        assertTrue(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTEMY"));
+        assertFalse(TotpGenerator.isValidSecret("GAYTEMZUGU3DOOBZGAYTEMZ"));
+        try {
+            TotpGenerator.generate("GAYTEMZUGU3DOOBZGAYTEMZ", 59_000L);
+            fail("expected non-zero trailing bits to be rejected");
+        } catch (Exception exception) {
+            assertTrue(exception instanceof IllegalArgumentException);
+            assertTrue(exception.getMessage().contains("trailing bits"));
+        }
     }
 
     @Test
@@ -66,6 +166,8 @@ public class TotpGeneratorTest {
         assertFalse(TotpGenerator.isValidSecret("JBSWY3DPEHPK3PX1"));
         assertFalse(TotpGenerator.isValidSecret("JBSWY3DPEHPK3PX8"));
         assertFalse(TotpGenerator.isValidSecret("JBSWY3DPEHPK3PX9"));
+        assertFalse(TotpGenerator.isValidSecret("JBSWY3DPEHPK3PX="));
+        assertFalse(TotpGenerator.isValidSecret("JBSW Y3DP EHPK 3PX\u00e9"));
     }
 
     @Test
@@ -77,5 +179,14 @@ public class TotpGeneratorTest {
     @Test(expected = IllegalArgumentException.class)
     public void generateRejectsNullSecret() throws Exception {
         TotpGenerator.generate(null, 0L);
+    }
+
+    private static void assertGenerateRejected(String secret) throws Exception {
+        try {
+            TotpGenerator.generate(secret, 59_000L);
+            fail("expected malformed Base32 to be rejected: " + secret);
+        } catch (Exception exception) {
+            assertTrue(exception instanceof IllegalArgumentException);
+        }
     }
 }
