@@ -21,14 +21,20 @@ public class MainActivity extends AppCompatActivity {
     private TextView timerView;
     private String activeSecret;
 
-    private final Runnable refresh = new Runnable() {
-        @Override
-        public void run() {
-            updateTotpDisplay();
-            handler.postDelayed(this, 1000);
-        }
-    };
+    private final TotpRefreshLoop refreshLoop = new TotpRefreshLoop(
+            new TotpRefreshLoop.Scheduler() {
+                @Override
+                public boolean postDelayed(Runnable callback, long delayMillis) {
+                    return handler.postDelayed(callback, delayMillis);
+                }
 
+                @Override
+                public void removeCallbacks(Runnable callback) {
+                    handler.removeCallbacks(callback);
+                }
+            },
+            this::updateTotpDisplay
+    );
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -96,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
         accountLabel.setText(account.isEmpty() ? "Authenticator code" : account);
         secretInput.setText("");
         Toast.makeText(this, "Account saved securely", Toast.LENGTH_SHORT).show();
-        updateTotpDisplay();
+        refreshLoop.refreshNow();
     }
 
     private void deleteAccount() {
@@ -140,17 +146,17 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        handler.removeCallbacks(refresh);
-        updateTotpDisplay();
-        handler.postDelayed(refresh, 1000);
+        refreshLoop.refreshNow();
+        refreshLoop.start();
     }
 
     @Override protected void onStop() {
-        handler.removeCallbacks(refresh);
+        refreshLoop.stop();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        refreshLoop.stop();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
