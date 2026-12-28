@@ -1,11 +1,15 @@
 package com.example.authenticatorapp;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 public final class TotpGenerator {
+    private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    private static final String INVALID_SECRET = "Secret must be valid Base32";
+
     private TotpGenerator() {}
 
     public static String generate(String secret, long timestampMillis) throws Exception {
@@ -38,21 +42,76 @@ public final class TotpGenerator {
     }
 
     private static byte[] decodeBase32(String value) {
-        String normalized = value.replaceAll("[\\s-]", "").replace("=", "").toUpperCase(java.util.Locale.US);
-        if (normalized.isEmpty()) throw new IllegalArgumentException("Secret is required");
-        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        int buffer = 0, bitsLeft = 0;
-        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
-        for (char c : normalized.toCharArray()) {
-            int index = alphabet.indexOf(c);
-            if (index < 0) throw new IllegalArgumentException("Secret must be valid Base32");
-            buffer = (buffer << 5) | index;
+        String normalized = normalize(value);
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("Secret is required");
+        }
+
+        int firstPadding = normalized.indexOf('=');
+        String data = firstPadding < 0 ? normalized : normalized.substring(0, firstPadding);
+        if (data.isEmpty()) {
+            throw new IllegalArgumentException(INVALID_SECRET);
+        }
+        int paddingCount = 0;
+        if (firstPadding >= 0) {
+            for (int index = firstPadding; index < normalized.length(); index++) {
+                if (normalized.charAt(index) != '=') {
+                    // Padding is allowed only as a terminal suffix.
+                    throw new IllegalArgumentException(INVALID_SECRET);
+                }
+            }
+            paddingCount = normalized.length() - firstPadding;
+        }
+
+        // Unpadded Base32 data must end on a symbol boundary: only lengths
+        // leaving 0, 2, 4, 5, or 7 symbols past a multiple of 8 encode bytes.
+        int remainder = data.length() % 8;
+        if (remainder == 1 || remainder == 3 || remainder == 6) {
+            throw new IllegalArgumentException(INVALID_SECRET);
+        }
+        int requiredPadding = remainder == 0 ? 0 : 8 - remainder;
+        if (paddingCount != 0 && paddingCount != requiredPadding) {
+            throw new IllegalArgumentException(INVALID_SECRET);
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        int buffer = 0;
+        int bitsLeft = 0;
+        for (int index = 0; index < data.length(); index++) {
+            int symbolValue = BASE32_ALPHABET.indexOf(data.charAt(index));
+            if (symbolValue < 0) {
+                throw new IllegalArgumentException(INVALID_SECRET);
+            }
+            buffer = (buffer << 5) | symbolValue;
             bitsLeft += 5;
             if (bitsLeft >= 8) {
                 output.write((buffer >> (bitsLeft - 8)) & 0xFF);
                 bitsLeft -= 8;
             }
         }
+        if (bitsLeft > 0) {
+            int mask = (1 << bitsLeft) - 1;
+            if ((buffer & mask) != 0) {
+                throw new IllegalArgumentException("Secret must have zero Base32 trailing bits");
+            }
+        }
         return output.toByteArray();
+    }
+
+    private static String normalize(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("Secret is required");
+        }
+        StringBuilder normalized = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            char character = value.charAt(index);
+            // Spaces and hyphens are ignored so grouped secrets can be pasted as
+            // displayed by authenticator setup screens.
+            if (character == '-' || Character.isWhitespace(character)) {
+                continue;
+            }
+            normalized.append(character);
+        }
+        return normalized.toString().toUpperCase(Locale.US);
     }
 }
