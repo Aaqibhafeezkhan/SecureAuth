@@ -25,7 +25,7 @@ SecureAuth stores one TOTP account locally and generates codes on the device. Th
 | Ciphertext modification | GCM authentication tag checked during decryption | SecureStorage.java, SecureStorage.loadSecret | SecureStorageLifecycleTest.tamperedCiphertextFailsAuthentication |
 | Secret exposed through backup | Android backup disabled | AndroidManifest.xml | Manual review |
 | Codes captured in screenshots or recents | FLAG_SECURE in non-debuggable builds | MainActivity.java, MainActivity | Manual review |
-| Unnecessary background refresh | Refresh loop runs only while the activity is started | MainActivity.java, MainActivity.onStart/onStop | Manual review |
+| Unnecessary background refresh | One refresh callback is scheduled while the activity is started; saves update immediately without scheduling another callback | TotpRefreshLoop.java, MainActivity.onStart/onStop/saveAccount | TotpRefreshLoopTest |
 | Invalid TOTP input | Strict Base32 syntax validation (alphabet, length, terminal padding, zero trailing bits), minimum decoded secret length, and null handling | TotpGenerator.java, TotpGenerator | TotpGeneratorTest, TotpSecretValidationTest |
 | Unsafe account labels | Optional label, 64-character trimmed limit, ISO control-character rejection | CredentialValidator.java, CredentialValidator | CredentialValidatorTest |
 | Credential deletion | Synchronous preference clearing and Keystore key deletion | SecureStorage.java, SecureStorage.clear | SecureStorageLifecycleTest |
