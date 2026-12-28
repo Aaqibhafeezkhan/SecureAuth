@@ -78,27 +78,33 @@ public class MainActivity extends AppCompatActivity {
             secretInput.setError("Enter a Base32 secret");
             return;
         }
-        try {
-            String enteredAccount = accountInput.getText().toString();
-            if (!CredentialValidator.isValidAccountLabel(enteredAccount)) {
-                accountInput.setError("Account name must be at most 64 characters without control characters");
-                return;
-            }
-            String account = enteredAccount.trim();
-            if (!TotpGenerator.isValidSecret(secret)) {
-                secretInput.setError("Enter a valid Base32 TOTP secret");
-                return;
-            }
-            TotpGenerator.generate(secret, System.currentTimeMillis());
-            SecureStorage.save(this, account, secret);
-            activeSecret = secret;
-            accountLabel.setText(account.isEmpty() ? "Authenticator code" : account);
-            secretInput.setText("");
-            Toast.makeText(this, "Account saved securely", Toast.LENGTH_SHORT).show();
-            refresh.run();
-        } catch (Exception e) {
-            secretInput.setError("Invalid Base32 secret");
+        String enteredAccount = accountInput.getText().toString();
+        if (!CredentialValidator.isValidAccountLabel(enteredAccount)) {
+            accountInput.setError("Account name must be at most 64 characters without control characters");
+            return;
         }
+        String account = enteredAccount.trim();
+        if (!TotpGenerator.isValidSecret(secret)) {
+            secretInput.setError("Enter a valid Base32 TOTP secret");
+            return;
+        }
+        try {
+            TotpGenerator.generate(secret, System.currentTimeMillis());
+        } catch (Exception e) {
+            secretInput.setError("Enter a valid Base32 TOTP secret");
+            return;
+        }
+        try {
+            SecureStorage.save(this, account, secret);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not save account securely. Please try again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        activeSecret = secret;
+        accountLabel.setText(account.isEmpty() ? "Authenticator code" : account);
+        secretInput.setText("");
+        Toast.makeText(this, "Account saved securely", Toast.LENGTH_SHORT).show();
+        refresh.run();
     }
 
     private void deleteAccount() {
