@@ -22,21 +22,13 @@ public class MainActivity extends AppCompatActivity {
     private String activeSecret;
 
     private final Runnable refresh = new Runnable() {
-        @Override public void run() {
-            if (activeSecret != null) {
-                try {
-                    long now = System.currentTimeMillis();
-                    codeView.setText(TotpGenerator.generate(activeSecret, now));
-                    long remaining = 30 - ((now / 1000) % 30);
-                    timerView.setText("Refreshes in " + remaining + "s");
-                } catch (Exception e) {
-                    codeView.setText("Invalid secret");
-                    timerView.setText("Check the Base32 secret");
-                }
-            }
+        @Override
+        public void run() {
+            updateTotpDisplay();
             handler.postDelayed(this, 1000);
         }
     };
+
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -104,7 +96,7 @@ public class MainActivity extends AppCompatActivity {
         accountLabel.setText(account.isEmpty() ? "Authenticator code" : account);
         secretInput.setText("");
         Toast.makeText(this, "Account saved securely", Toast.LENGTH_SHORT).show();
-        refresh.run();
+        updateTotpDisplay();
     }
 
     private void deleteAccount() {
@@ -132,9 +124,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    @Override protected void onStart() {
-        super.onStart();
-        handler.removeCallbacks(refresh);
+    private void updateTotpDisplay() {
         if (activeSecret != null) {
             try {
                 long now = System.currentTimeMillis();
@@ -146,6 +136,12 @@ public class MainActivity extends AppCompatActivity {
                 timerView.setText("Check the Base32 secret");
             }
         }
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        handler.removeCallbacks(refresh);
+        updateTotpDisplay();
         handler.postDelayed(refresh, 1000);
     }
 
