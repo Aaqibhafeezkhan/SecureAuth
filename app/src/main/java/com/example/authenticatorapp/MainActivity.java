@@ -164,6 +164,18 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void hideTotpDisplay() {
+        if (activeSecret != null) {
+            // Clear the accessibility labels too, or the stale code stays
+            // readable in the accessibility node while backgrounded.
+            lastDisplayedCode = null;
+            codeView.setText("------");
+            codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
+            timerView.setText("Code hidden");
+            timerView.setContentDescription("Code hidden");
+        }
+    }
+
     @Override protected void onStart() {
         super.onStart();
         refreshLoop.refreshNow();
@@ -172,6 +184,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onStop() {
         refreshLoop.stop();
+        hideTotpDisplay();
         super.onStop();
     }
 
