@@ -144,6 +144,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void hideTotpDisplay() {
+        if (activeSecret != null) {
+            codeView.setText("------");
+            timerView.setText("Code hidden");
+        }
+    }
+
     @Override protected void onStart() {
         super.onStart();
         refreshLoop.refreshNow();
@@ -152,6 +159,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onStop() {
         refreshLoop.stop();
+        hideTotpDisplay();
         super.onStop();
     }
 
