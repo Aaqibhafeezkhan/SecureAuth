@@ -11,6 +11,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -20,6 +21,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView codeView;
     private TextView timerView;
     private String activeSecret;
+    private String lastDisplayedCode;
 
     private final TotpRefreshLoop refreshLoop = new TotpRefreshLoop(
             new TotpRefreshLoop.Scheduler() {
@@ -120,8 +122,11 @@ public class MainActivity extends AppCompatActivity {
         accountInput.setText("");
         secretInput.setText("");
         accountLabel.setText("No account configured");
+        lastDisplayedCode = null;
         codeView.setText("------");
+        codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
         timerView.setText("Add an account to begin");
+        timerView.setContentDescription("Add an account to begin");
         try {
             SecureStorage.clear(this);
             Toast.makeText(this, "Saved account deleted", Toast.LENGTH_SHORT).show();
@@ -134,12 +139,27 @@ public class MainActivity extends AppCompatActivity {
         if (activeSecret != null) {
             try {
                 long now = System.currentTimeMillis();
-                codeView.setText(TotpGenerator.generate(activeSecret, now));
+                String code = TotpGenerator.generate(activeSecret, now);
+                codeView.setText(code);
+                String codeDescription = TotpAccessibilityText.codeDescription(code);
+                codeView.setContentDescription(codeDescription);
+                // Announce only at the time-step change, not on every timer tick.
+                if (TotpAccessibilityText.shouldAnnounceNewCode(lastDisplayedCode, code)) {
+                    codeView.announceForAccessibility("New " + codeDescription.toLowerCase(Locale.ROOT));
+                }
+                lastDisplayedCode = code;
                 long remaining = 30 - ((now / 1000) % 30);
                 timerView.setText("Refreshes in " + remaining + "s");
+                // Labelled for focus, but no live region: TalkBack must not
+                // announce the countdown every second.
+                timerView.setContentDescription(
+                        TotpAccessibilityText.remainingDescription(remaining));
             } catch (Exception e) {
+                lastDisplayedCode = null;
                 codeView.setText("Invalid secret");
+                codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
                 timerView.setText("Check the Base32 secret");
+                timerView.setContentDescription("Check the Base32 secret");
             }
         }
     }
