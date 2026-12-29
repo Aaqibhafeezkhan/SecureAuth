@@ -16,6 +16,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -27,6 +28,7 @@ public class MainActivity extends AppCompatActivity {
     private Button copyButton;
     private CodeClipboard codeClipboard;
     private String activeSecret;
+    private String lastDisplayedCode;
 
     private final TotpRefreshLoop refreshLoop = new TotpRefreshLoop(
             new TotpRefreshLoop.Scheduler() {
@@ -133,8 +135,11 @@ public class MainActivity extends AppCompatActivity {
         accountInput.setText("");
         secretInput.setText("");
         accountLabel.setText("No account configured");
+        lastDisplayedCode = null;
         codeView.setText("------");
+        codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
         timerView.setText("Add an account to begin");
+        timerView.setContentDescription("Add an account to begin");
         copyButton.setEnabled(false);
         try {
             SecureStorage.clear(this);
@@ -148,13 +153,28 @@ public class MainActivity extends AppCompatActivity {
         if (activeSecret != null) {
             try {
                 long now = System.currentTimeMillis();
-                codeView.setText(TotpGenerator.generate(activeSecret, now));
+                String code = TotpGenerator.generate(activeSecret, now);
+                codeView.setText(code);
+                String codeDescription = TotpAccessibilityText.codeDescription(code);
+                codeView.setContentDescription(codeDescription);
+                // Announce only at the time-step change, not on every timer tick.
+                if (TotpAccessibilityText.shouldAnnounceNewCode(lastDisplayedCode, code)) {
+                    codeView.announceForAccessibility("New " + codeDescription.toLowerCase(Locale.ROOT));
+                }
+                lastDisplayedCode = code;
                 long remaining = 30 - ((now / 1000) % 30);
                 timerView.setText("Refreshes in " + remaining + "s");
+                // Labelled for focus, but no live region: TalkBack must not
+                // announce the countdown every second.
+                timerView.setContentDescription(
+                        TotpAccessibilityText.remainingDescription(remaining));
                 copyButton.setEnabled(true);
             } catch (Exception e) {
+                lastDisplayedCode = null;
                 codeView.setText("Invalid secret");
+                codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
                 timerView.setText("Check the Base32 secret");
+                timerView.setContentDescription("Check the Base32 secret");
                 copyButton.setEnabled(false);
             }
         }
@@ -162,8 +182,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void hideTotpDisplay() {
         if (activeSecret != null) {
+            // Clear the accessibility labels too, or the stale code stays
+            // readable in the accessibility node while backgrounded.
+            lastDisplayedCode = null;
             codeView.setText("------");
+            codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
             timerView.setText("Code hidden");
+            timerView.setContentDescription("Code hidden");
             copyButton.setEnabled(false);
         }
     }
