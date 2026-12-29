@@ -167,6 +167,35 @@ public class CodeClipboardTest {
     }
 
     @Test
+    public void teardownClearsOurCodeAndCancelsTheScheduledClear() {
+        FakeClipboard clipboard = new FakeClipboard();
+        FakeScheduler scheduler = new FakeScheduler();
+        CodeClipboard codeClipboard = new CodeClipboard(clipboard, scheduler);
+
+        assertTrue(codeClipboard.copy("123456", 0L));
+        // Activity destroyed before the 30s window ends: the scheduled
+        // expiry will never run, so teardown must clear the clip itself.
+        codeClipboard.teardown();
+
+        assertNull(clipboard.read());
+        assertEquals(0, scheduler.pendingCount());
+    }
+
+    @Test
+    public void teardownKeepsNewerClipboardContent() {
+        FakeClipboard clipboard = new FakeClipboard();
+        FakeScheduler scheduler = new FakeScheduler();
+        CodeClipboard codeClipboard = new CodeClipboard(clipboard, scheduler);
+
+        assertTrue(codeClipboard.copy("123456", 0L));
+        clipboard.write("something the user copied afterwards");
+        codeClipboard.teardown();
+
+        assertEquals("something the user copied afterwards", clipboard.read());
+        assertEquals(0, scheduler.pendingCount());
+    }
+
+    @Test
     public void millisUntilExpiryTracksTheThirtySecondWindow() {
         assertEquals(30_000L, CodeClipboard.millisUntilExpiry(0L));
         assertEquals(1L, CodeClipboard.millisUntilExpiry(29_999L));

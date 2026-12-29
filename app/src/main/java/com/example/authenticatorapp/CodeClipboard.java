@@ -86,10 +86,14 @@ final class CodeClipboard {
         }
     }
 
-    /** Drops the scheduled clear without touching the clipboard (activity teardown). */
-    void cancel() {
-        cancelPendingClear();
-        copiedCode = null;
+    /**
+     * Activity teardown: the scheduled expiry may never run once the
+     * activity (and its handler callbacks) are gone, so clear our clip
+     * safely now instead of dropping the pending clear. Newer clipboard
+     * content is left untouched, as with expiry.
+     */
+    void teardown() {
+        clearIfOurs();
     }
 
     private void clearIfStillOurs(String code) {

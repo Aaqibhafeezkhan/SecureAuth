@@ -160,6 +160,14 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void hideTotpDisplay() {
+        if (activeSecret != null) {
+            codeView.setText("------");
+            timerView.setText("Code hidden");
+            copyButton.setEnabled(false);
+        }
+    }
+
     private void copyCurrentCode() {
         String code = codeView.getText().toString();
         if (!CodeClipboard.isValidCode(code)) {
@@ -242,12 +250,13 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onStop() {
         refreshLoop.stop();
+        hideTotpDisplay();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
         if (codeClipboard != null) {
-            codeClipboard.cancel();
+            codeClipboard.teardown();
         }
         refreshLoop.stop();
         handler.removeCallbacksAndMessages(null);
