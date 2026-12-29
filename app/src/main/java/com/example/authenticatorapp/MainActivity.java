@@ -1,10 +1,15 @@
 package com.example.authenticatorapp;
 
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PersistableBundle;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -20,6 +25,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView accountLabel;
     private TextView codeView;
     private TextView timerView;
+    private Button copyButton;
+    private CodeClipboard codeClipboard;
     private String activeSecret;
     private String lastDisplayedCode;
 
@@ -52,8 +59,11 @@ public class MainActivity extends AppCompatActivity {
         timerView = findViewById(R.id.timerView);
         Button saveButton = findViewById(R.id.generateButton);
         Button deleteButton = findViewById(R.id.deleteButton);
+        copyButton = findViewById(R.id.copyButton);
+        codeClipboard = new CodeClipboard(clipboardAdapter(), schedulerAdapter());
         saveButton.setOnClickListener(v -> saveAccount());
         deleteButton.setOnClickListener(v -> deleteAccount());
+        copyButton.setOnClickListener(v -> copyCurrentCode());
         restoreAccount();
     }
 
@@ -118,6 +128,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void performDeleteAccount() {
+        if (codeClipboard != null) {
+            codeClipboard.clearIfOurs();
+        }
         activeSecret = null;
         accountInput.setText("");
         secretInput.setText("");
@@ -127,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
         codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
         timerView.setText("Add an account to begin");
         timerView.setContentDescription("Add an account to begin");
+        copyButton.setEnabled(false);
         try {
             SecureStorage.clear(this);
             Toast.makeText(this, "Saved account deleted", Toast.LENGTH_SHORT).show();
@@ -154,12 +168,14 @@ public class MainActivity extends AppCompatActivity {
                 // announce the countdown every second.
                 timerView.setContentDescription(
                         TotpAccessibilityText.remainingDescription(remaining));
+                copyButton.setEnabled(true);
             } catch (Exception e) {
                 lastDisplayedCode = null;
                 codeView.setText("Invalid secret");
                 codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
                 timerView.setText("Check the Base32 secret");
                 timerView.setContentDescription("Check the Base32 secret");
+                copyButton.setEnabled(false);
             }
         }
     }
@@ -173,7 +189,82 @@ public class MainActivity extends AppCompatActivity {
             codeView.setContentDescription(TotpAccessibilityText.codeDescription(null));
             timerView.setText("Code hidden");
             timerView.setContentDescription("Code hidden");
+            copyButton.setEnabled(false);
         }
+    }
+
+    private void copyCurrentCode() {
+        String code = codeView.getText().toString();
+        if (!CodeClipboard.isValidCode(code)) {
+            Toast.makeText(this, R.string.no_code_to_copy, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (codeClipboard.copy(code, System.currentTimeMillis())) {
+            Toast.makeText(this, R.string.code_copied, Toast.LENGTH_SHORT).show();
+            copyButton.announceForAccessibility(getString(R.string.code_copied));
+        } else {
+            Toast.makeText(this, R.string.code_copy_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private TotpRefreshLoop.Scheduler schedulerAdapter() {
+        return new TotpRefreshLoop.Scheduler() {
+            @Override
+            public boolean postDelayed(Runnable callback, long delayMillis) {
+                return handler.postDelayed(callback, delayMillis);
+            }
+
+            @Override
+            public void removeCallbacks(Runnable callback) {
+                handler.removeCallbacks(callback);
+            }
+        };
+    }
+
+    private CodeClipboard.Clipboard clipboardAdapter() {
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        return new CodeClipboard.Clipboard() {
+            @Override
+            public String read() {
+                if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                    return null;
+                }
+                ClipData clip = clipboard.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) {
+                    return null;
+                }
+                CharSequence text = clip.getItemAt(0).getText();
+                return text == null ? null : text.toString();
+            }
+
+            @Override
+            public void write(String text) {
+                if (clipboard == null) {
+                    throw new IllegalStateException("Clipboard unavailable");
+                }
+                ClipData clip = ClipData.newPlainText("SecureAuth code", text);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    // Keep the code out of clipboard previews/history where supported.
+                    PersistableBundle extras = new PersistableBundle();
+                    extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                    clip.getDescription().setExtras(extras);
+                }
+                clipboard.setPrimaryClip(clip);
+            }
+
+            @Override
+            public void clear() {
+                if (clipboard == null) {
+                    return;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    clipboard.clearPrimaryClip();
+                } else {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("", ""));
+                }
+            }
+        };
     }
 
     @Override protected void onStart() {
@@ -189,6 +280,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override protected void onDestroy() {
+        if (codeClipboard != null) {
+            codeClipboard.teardown();
+        }
         refreshLoop.stop();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
