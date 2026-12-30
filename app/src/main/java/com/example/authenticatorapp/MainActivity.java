@@ -14,6 +14,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Spinner;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import java.util.Locale;
@@ -25,10 +26,14 @@ public class MainActivity extends AppCompatActivity {
     private TextView accountLabel;
     private TextView codeView;
     private TextView timerView;
+    private Spinner digitsInput;
+    private Spinner periodInput;
     private Button copyButton;
     private CodeClipboard codeClipboard;
     private String activeSecret;
     private String lastDisplayedCode;
+    private int activeDigits = TotpGenerator.DEFAULT_DIGITS;
+    private long activePeriodSeconds = TotpGenerator.DEFAULT_PERIOD_SECONDS;
 
     private final TotpRefreshLoop refreshLoop = new TotpRefreshLoop(
             new TotpRefreshLoop.Scheduler() {
@@ -57,6 +62,10 @@ public class MainActivity extends AppCompatActivity {
         accountLabel = findViewById(R.id.accountLabel);
         codeView = findViewById(R.id.codeView);
         timerView = findViewById(R.id.timerView);
+        digitsInput = findViewById(R.id.digitsInput);
+        periodInput = findViewById(R.id.periodInput);
+        selectSpinnerValue(digitsInput, String.valueOf(activeDigits));
+        selectSpinnerValue(periodInput, String.valueOf(activePeriodSeconds));
         Button saveButton = findViewById(R.id.generateButton);
         Button deleteButton = findViewById(R.id.deleteButton);
         copyButton = findViewById(R.id.copyButton);
@@ -69,6 +78,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void restoreAccount() {
         try {
+            activeDigits = SecureStorage.loadDigits(this);
+            activePeriodSeconds = SecureStorage.loadPeriodSeconds(this);
+            selectSpinnerValue(digitsInput, String.valueOf(activeDigits));
+            selectSpinnerValue(periodInput, String.valueOf(activePeriodSeconds));
             activeSecret = SecureStorage.loadSecret(this);
             if (activeSecret != null) {
                 String account = SecureStorage.loadAccount(this);
@@ -83,9 +96,24 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void saveAccount() {
-        String secret = secretInput.getText().toString().trim();
-        if (secret.isEmpty()) {
+        String enteredSecret = secretInput.getText().toString().trim();
+        String secret = enteredSecret.isEmpty() ? activeSecret : enteredSecret;
+        if (secret == null || secret.isEmpty()) {
             secretInput.setError("Enter a Base32 secret");
+            return;
+        }
+        int selectedDigits;
+        long selectedPeriodSeconds;
+        try {
+            selectedDigits = Integer.parseInt(String.valueOf(digitsInput.getSelectedItem()));
+            selectedPeriodSeconds = Long.parseLong(String.valueOf(periodInput.getSelectedItem()));
+        } catch (RuntimeException exception) {
+            Toast.makeText(this, "Choose a supported code length and period.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!TotpGenerator.isSupportedDigits(selectedDigits) ||
+                !TotpGenerator.isSupportedPeriodSeconds(selectedPeriodSeconds)) {
+            Toast.makeText(this, "Choose 6 or 8 digits and a 15, 30, or 60 second period.", Toast.LENGTH_LONG).show();
             return;
         }
         String enteredAccount = accountInput.getText().toString();
@@ -99,18 +127,20 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
-            TotpGenerator.generate(secret, System.currentTimeMillis());
+            TotpGenerator.generate(secret, System.currentTimeMillis(), selectedDigits, selectedPeriodSeconds);
         } catch (Exception e) {
             secretInput.setError("Enter a valid Base32 TOTP secret");
             return;
         }
         try {
-            SecureStorage.save(this, account, secret);
+            SecureStorage.save(this, account, secret, selectedDigits, selectedPeriodSeconds);
         } catch (Exception e) {
             Toast.makeText(this, "Could not save account securely. Please try again.", Toast.LENGTH_LONG).show();
             return;
         }
         activeSecret = secret;
+        activeDigits = selectedDigits;
+        activePeriodSeconds = selectedPeriodSeconds;
         accountLabel.setText(account.isEmpty() ? "Authenticator code" : account);
         secretInput.setText("");
         Toast.makeText(this, "Account saved securely", Toast.LENGTH_SHORT).show();
@@ -132,6 +162,10 @@ public class MainActivity extends AppCompatActivity {
             codeClipboard.clearIfOurs();
         }
         activeSecret = null;
+        activeDigits = TotpGenerator.DEFAULT_DIGITS;
+        activePeriodSeconds = TotpGenerator.DEFAULT_PERIOD_SECONDS;
+        selectSpinnerValue(digitsInput, String.valueOf(activeDigits));
+        selectSpinnerValue(periodInput, String.valueOf(activePeriodSeconds));
         accountInput.setText("");
         secretInput.setText("");
         accountLabel.setText("No account configured");
@@ -153,7 +187,7 @@ public class MainActivity extends AppCompatActivity {
         if (activeSecret != null) {
             try {
                 long now = System.currentTimeMillis();
-                String code = TotpGenerator.generate(activeSecret, now);
+                String code = TotpGenerator.generate(activeSecret, now, activeDigits, activePeriodSeconds);
                 codeView.setText(code);
                 String codeDescription = TotpAccessibilityText.codeDescription(code);
                 codeView.setContentDescription(codeDescription);
@@ -162,7 +196,9 @@ public class MainActivity extends AppCompatActivity {
                     codeView.announceForAccessibility("New " + codeDescription.toLowerCase(Locale.ROOT));
                 }
                 lastDisplayedCode = code;
-                long remaining = 30 - ((now / 1000) % 30);
+                long periodMillis = activePeriodSeconds * 1000L;
+                long remainingMillis = periodMillis - Math.floorMod(now, periodMillis);
+                long remaining = (remainingMillis + 999L) / 1000L;
                 timerView.setText("Refreshes in " + remaining + "s");
                 // Labelled for focus, but no live region: TalkBack must not
                 // announce the countdown every second.
@@ -199,11 +235,20 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.no_code_to_copy, Toast.LENGTH_SHORT).show();
             return;
         }
-        if (codeClipboard.copy(code, System.currentTimeMillis())) {
+        if (codeClipboard.copy(code, System.currentTimeMillis(), activePeriodSeconds)) {
             Toast.makeText(this, R.string.code_copied, Toast.LENGTH_SHORT).show();
             copyButton.announceForAccessibility(getString(R.string.code_copied));
         } else {
             Toast.makeText(this, R.string.code_copy_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void selectSpinnerValue(Spinner spinner, String value) {
+        for (int index = 0; index < spinner.getCount(); index++) {
+            if (value.equals(String.valueOf(spinner.getItemAtPosition(index)))) {
+                spinner.setSelection(index);
+                return;
+            }
         }
     }
 

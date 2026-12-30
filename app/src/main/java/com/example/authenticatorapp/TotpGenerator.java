@@ -9,15 +9,30 @@ import javax.crypto.spec.SecretKeySpec;
 public final class TotpGenerator {
     private static final String BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     private static final String INVALID_SECRET = "Secret must be valid Base32";
+    public static final int DEFAULT_DIGITS = 6;
+    public static final long DEFAULT_PERIOD_SECONDS = 30L;
+    private static final int[] SUPPORTED_DIGITS = {6, 8};
+    private static final long[] SUPPORTED_PERIOD_SECONDS = {15L, 30L, 60L};
 
     private TotpGenerator() {}
 
+    /** Backward-compatible six-digit, 30-second HMAC-SHA1 generation. */
     public static String generate(String secret, long timestampMillis) throws Exception {
+        return generate(secret, timestampMillis, DEFAULT_DIGITS, DEFAULT_PERIOD_SECONDS);
+    }
+
+    public static String generate(String secret, long timestampMillis, int digits, long periodSeconds) throws Exception {
         if (secret == null) {
             throw new IllegalArgumentException("Secret is required");
         }
+        if (!isSupportedDigits(digits)) {
+            throw new IllegalArgumentException("Code length must be 6 or 8 digits");
+        }
+        if (!isSupportedPeriodSeconds(periodSeconds)) {
+            throw new IllegalArgumentException("Period must be 15, 30, or 60 seconds");
+        }
         byte[] key = decodeBase32(secret);
-        long counter = timestampMillis / 1000L / 30L;
+        long counter = Math.floorDiv(timestampMillis, periodSeconds * 1000L);
         byte[] data = ByteBuffer.allocate(8).putLong(counter).array();
         Mac mac = Mac.getInstance("HmacSHA1");
         mac.init(new SecretKeySpec(key, "HmacSHA1"));
@@ -27,7 +42,22 @@ public final class TotpGenerator {
                 | ((hash[offset + 1] & 0xFF) << 16)
                 | ((hash[offset + 2] & 0xFF) << 8)
                 | (hash[offset + 3] & 0xFF);
-        return String.format(java.util.Locale.US, "%06d", binary % 1_000_000);
+        int modulus = digits == 8 ? 100_000_000 : 1_000_000;
+        return String.format(Locale.US, digits == 8 ? "%08d" : "%06d", binary % modulus);
+    }
+
+    public static boolean isSupportedDigits(int digits) {
+        for (int supported : SUPPORTED_DIGITS) {
+            if (supported == digits) return true;
+        }
+        return false;
+    }
+
+    public static boolean isSupportedPeriodSeconds(long periodSeconds) {
+        for (long supported : SUPPORTED_PERIOD_SECONDS) {
+            if (supported == periodSeconds) return true;
+        }
+        return false;
     }
 
     public static boolean isValidSecret(String value) {
