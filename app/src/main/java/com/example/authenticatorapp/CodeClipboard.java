@@ -8,7 +8,7 @@ package com.example.authenticatorapp;
  * it is never logged or persisted.
  */
 final class CodeClipboard {
-    static final long CODE_PERIOD_MS = 30_000L;
+    static final long CODE_PERIOD_MS = TotpGenerator.DEFAULT_PERIOD_SECONDS * 1000L;
 
     interface Clipboard {
         /** Returns the current clipboard text, or {@code null} if there is none. */
@@ -33,7 +33,7 @@ final class CodeClipboard {
     }
 
     static boolean isValidCode(String code) {
-        if (code == null || code.length() != 6) {
+        if (code == null || (code.length() != 6 && code.length() != 8)) {
             return false;
         }
         for (int i = 0; i < code.length(); i++) {
@@ -44,20 +44,31 @@ final class CodeClipboard {
         return true;
     }
 
-    /** Milliseconds from {@code nowMillis} until the current 30s code window ends. */
+    /** Milliseconds from {@code nowMillis} until the default 30s code window ends. */
     static long millisUntilExpiry(long nowMillis) {
-        long intoWindow = Math.floorMod(nowMillis, CODE_PERIOD_MS);
-        return CODE_PERIOD_MS - intoWindow;
+        return millisUntilExpiry(nowMillis, TotpGenerator.DEFAULT_PERIOD_SECONDS);
+    }
+
+    static long millisUntilExpiry(long nowMillis, long periodSeconds) {
+        if (!TotpGenerator.isSupportedPeriodSeconds(periodSeconds)) {
+            throw new IllegalArgumentException("Period must be 15, 30, or 60 seconds");
+        }
+        long periodMillis = periodSeconds * 1000L;
+        return periodMillis - Math.floorMod(nowMillis, periodMillis);
     }
 
     /**
      * Copies {@code code} and schedules its removal at the end of its window.
      *
      * @return {@code false} without touching the clipboard if the code is not a
-     *     six-digit TOTP value or the clipboard write fails.
+     *     six- or eight-digit TOTP value or the clipboard write fails.
      */
     boolean copy(String code, long nowMillis) {
-        if (!isValidCode(code)) {
+        return copy(code, nowMillis, TotpGenerator.DEFAULT_PERIOD_SECONDS);
+    }
+
+    boolean copy(String code, long nowMillis, long periodSeconds) {
+        if (!isValidCode(code) || !TotpGenerator.isSupportedPeriodSeconds(periodSeconds)) {
             return false;
         }
         try {
@@ -72,7 +83,7 @@ final class CodeClipboard {
             pendingClear = null;
             clearIfStillOurs(codeToClear);
         };
-        if (!scheduler.postDelayed(pendingClear, millisUntilExpiry(nowMillis))) {
+        if (!scheduler.postDelayed(pendingClear, millisUntilExpiry(nowMillis, periodSeconds))) {
             pendingClear = null;
         }
         return true;

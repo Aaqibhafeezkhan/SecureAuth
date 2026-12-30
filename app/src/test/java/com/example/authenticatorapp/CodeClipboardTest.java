@@ -123,6 +123,33 @@ public class CodeClipboardTest {
     }
 
     @Test
+    public void acceptsEightDigitCodesAndExpiresThemAtConfiguredWindowEnd() {
+        FakeClipboard clipboard = new FakeClipboard();
+        FakeScheduler scheduler = new FakeScheduler();
+        CodeClipboard codeClipboard = new CodeClipboard(clipboard, scheduler);
+
+        assertTrue(codeClipboard.copy("12345678", 45_000L, 60L));
+        assertEquals("12345678", clipboard.read());
+        assertEquals(1, scheduler.pendingCount());
+        assertEquals(15_000L, scheduler.lastDelayMillis());
+        scheduler.runAll();
+        assertNull(clipboard.read());
+    }
+
+    @Test
+    public void rejectsUnsupportedPeriodAndKeepsSixDigitDefaultCompatibility() {
+        FakeClipboard clipboard = new FakeClipboard();
+        FakeScheduler scheduler = new FakeScheduler();
+        CodeClipboard codeClipboard = new CodeClipboard(clipboard, scheduler);
+
+        assertFalse(codeClipboard.copy("12345678", 0L, 45L));
+        assertTrue(codeClipboard.copy("123456", 0L));
+        assertEquals(CodeClipboard.CODE_PERIOD_MS, scheduler.lastDelayMillis());
+        assertFalse(CodeClipboard.isValidCode("1234567"));
+        assertFalse(CodeClipboard.isValidCode("123456789"));
+    }
+
+    @Test
     public void clipboardFailureIsReportedAndNothingIsScheduled() {
         FakeClipboard clipboard = new FakeClipboard();
         clipboard.failWrites = true;

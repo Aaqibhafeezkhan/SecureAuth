@@ -40,6 +40,32 @@ public class SecureStorageLifecycleTest {
     }
 
     @Test
+    public void savesAndRestoresSupportedTotpParameters() throws Exception {
+        SecureStorage.save(context, "configured", TEST_SECRET, 8, 60L);
+
+        assertEquals(TEST_SECRET, SecureStorage.loadSecret(context));
+        assertEquals(8, SecureStorage.loadDigits(context));
+        assertEquals(60L, SecureStorage.loadPeriodSeconds(context));
+    }
+
+    @Test
+    public void oldSavesAndMissingMetadataKeepTheSixDigitThirtySecondDefaults() throws Exception {
+        SecureStorage.save(context, "legacy", TEST_SECRET);
+
+        assertEquals(TotpGenerator.DEFAULT_DIGITS, SecureStorage.loadDigits(context));
+        assertEquals(TotpGenerator.DEFAULT_PERIOD_SECONDS, SecureStorage.loadPeriodSeconds(context));
+    }
+
+    @Test
+    public void corruptedUnsupportedMetadataFallsBackToSafeDefaults() throws Exception {
+        SecureStorage.save(context, "configured", TEST_SECRET);
+        preferences().edit().putInt("digits", 7).putLong("period_seconds", 45L).commit();
+
+        assertEquals(TotpGenerator.DEFAULT_DIGITS, SecureStorage.loadDigits(context));
+        assertEquals(TotpGenerator.DEFAULT_PERIOD_SECONDS, SecureStorage.loadPeriodSeconds(context));
+    }
+
+    @Test
     public void consecutiveSavesUseDifferentIvAndCiphertext() throws Exception {
         SecureStorage.save(context, "lifecycle-test", TEST_SECRET);
         SharedPreferences preferences = preferences();

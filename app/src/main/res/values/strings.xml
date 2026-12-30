@@ -5,4 +5,13 @@
     <string name="code_copied">Code copied</string>
     <string name="code_copy_failed">Could not copy the code</string>
     <string name="no_code_to_copy">No code to copy yet</string>
+    <string-array name="totp_digits">
+        <item>6</item>
+        <item>8</item>
+    </string-array>
+    <string-array name="totp_periods">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+    </string-array>
 </resources>

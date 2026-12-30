@@ -1,6 +1,6 @@
 # SecureAuth
 
-SecureAuth is an offline Android authenticator that generates six-digit TOTP codes from a manually entered Base32 secret.
+SecureAuth is an offline Android authenticator that generates six- or eight-digit TOTP codes from a manually entered Base32 secret, with selectable 15-, 30-, or 60-second periods.
 
 ## What it is
 
@@ -8,7 +8,9 @@ SecureAuth stores one TOTP account locally and generates codes on the device. Th
 
 ## Features
 
-- HMAC-SHA1 TOTP with six digits and 30-second time steps.
+- HMAC-SHA1 TOTP with six- or eight-digit codes and selectable 15-, 30-, or 60-second time steps (six digits and 30 seconds by default).
+- Persisted code length and period settings stored with the encrypted account record; older records restore with the defaults.
+- Configured countdown, refresh and clipboard expiry boundaries.
 - Manual Base32 secret entry and optional account label.
 - AES-GCM encrypted secret storage with an Android Keystore AES key.
 - Account restore after app restart without repopulating the secret input.
@@ -38,7 +40,7 @@ flowchart TD
     B --> C[Encrypt secret with Android Keystore AES-GCM]
     C --> D[Store ciphertext, IV, and label in app-private SharedPreferences]
     D --> E[Restore and decrypt on app start]
-    E --> F[Generate and refresh six-digit TOTP code locally]
+    E --> F[Generate and refresh configured TOTP code locally]
     F --> G[Delete account]
     G --> H[Clear preferences and delete Keystore key]
 ~~~
@@ -71,7 +73,7 @@ JVM unit tests run on the host. Instrumented tests require an Android device or 
 
 - One active account is supported.
 - Secrets must be entered manually as Base32; there is no otpauth:// import or QR scanner.
-- The implementation supports SHA-1, six digits, and a 30-second period only.
+- The implementation currently supports HMAC-SHA1, six- or eight-digit codes, and 15-, 30-, or 60-second periods. SHA-256 and SHA-512 remain separate work.
 - There is no biometric or device-credential gate.
 - There is no backup, export, or recovery mechanism.
 - The TOTP secret exists in process memory while the app is active.
@@ -84,7 +86,7 @@ JVM unit tests run on the host. Instrumented tests require an Android device or 
 - Add a biometric or device-credential gate before revealing codes.
 - Support multiple accounts with independently managed encrypted secrets.
 - Add otpauth:// import and QR scanning.
-- Support SHA-256 and SHA-512, eight-digit codes, and configurable periods.
+- Support HMAC-SHA256 and HMAC-SHA512.
 - Add encrypted export and import with storage format versioning and authenticated metadata.
 
 ## Release and signing

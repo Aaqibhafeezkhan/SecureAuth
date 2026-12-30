@@ -42,6 +42,41 @@ public class TotpGeneratorTest {
     }
 
     @Test
+    public void generatesEightDigitRfc6238Sha1KnownAnswer() throws Exception {
+        assertEquals("94287082", TotpGenerator.generate(RFC_SECRET, 59_000L, 8, 30L));
+    }
+
+    @Test
+    public void supportsAlternatePeriodsWithoutChangingTheDefaultOverload() throws Exception {
+        assertEquals(TotpGenerator.generate(RFC_SECRET, 0L),
+                TotpGenerator.generate(RFC_SECRET, 59_000L, 6, 60L));
+        assertEquals(TotpGenerator.generate(RFC_SECRET, 45_000L),
+                TotpGenerator.generate(RFC_SECRET, 59_000L, 6, 15L));
+        assertEquals(TotpGenerator.generate(RFC_SECRET, 59_000L),
+                TotpGenerator.generate(RFC_SECRET, 59_000L, 6, 30L));
+    }
+
+    @Test
+    public void rejectsUnsupportedCodeLengthsAndPeriods() throws Exception {
+        for (int digits : new int[] {5, 7, 9}) {
+            try {
+                TotpGenerator.generate(RFC_SECRET, 59_000L, digits, 30L);
+                fail("expected unsupported code length to be rejected");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("6 or 8"));
+            }
+        }
+        for (long period : new long[] {0L, 10L, 45L, 120L}) {
+            try {
+                TotpGenerator.generate(RFC_SECRET, 59_000L, 6, period);
+                fail("expected unsupported period to be rejected");
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains("15, 30, or 60"));
+            }
+        }
+    }
+
+    @Test
     public void codeRemainsStableWithinThirtySecondWindow() throws Exception {
         assertEquals(TotpGenerator.generate(RFC_SECRET, 0L),
                 TotpGenerator.generate(RFC_SECRET, 29_999L));
